@@ -30,62 +30,104 @@ type Product = {
   total?: number;
 };
 
-
-const Product = ({ id, name, availableCount, price, orderedQuantity, total, handleAddProduct, handleRestProduct }) => {
+const Product = ({ 
+  id, 
+  name, 
+  availableCount, 
+  price, 
+  orderedQuantity = 0, 
+  total = 0, 
+  handleAddProduct, 
+  handleRestProduct,
+  canAdd,
+  canRemove
+}) => {
   return (
     <tr>
       <td>{id}</td>
       <td>{name}</td>
       <td>{availableCount}</td>
-      <td>${price}</td>
+      <td>${price.toFixed(2)}</td>
       <td>{orderedQuantity}</td>   
-      <td>${total}</td>
+      <td>${total.toFixed(2)}</td>
       <td>
-        <button className={styles.actionButton} onClick={handleAddProduct}>+</button>
-        <button className={styles.actionButton}onClick={handleRestProduct}>-</button>
+        <button 
+          className={styles.actionButton} 
+          onClick={handleAddProduct}
+          disabled={!canAdd}
+        >
+          +
+        </button>
+        <button 
+          className={styles.actionButton}
+          onClick={handleRestProduct}
+          disabled={!canRemove}
+        >
+          -
+        </button>
       </td>
     </tr>    
   );
 }
 
 const Checkout = () => {
-  const [products, setProducts] = useState<Product[]>([]);
+  const [products, setProducts] = useState<(Product & { orderedQuantity: number, total: number })[]>([]);
   const [loading, setLoading] = useState(true);
   const [discount, setDiscount] = useState(0);
+  const [orderTotal, setOrderTotal] = useState(0);
 
   useEffect(() => {
     getProducts().then(data => {
-      const product = data.map(p => ({
-        ...p,
+      const productsWithQuantity = data.map(product => ({
+        ...product,
         orderedQuantity: 0,
         total: 0
-      }))
-      setProducts(product);
-      setLoading(false);      
+      }));
+      setProducts(productsWithQuantity);
+      setLoading(false);
     });
   }, []);
 
-  const handleSumPrice = (productId) => {
+  useEffect(() => {
+    // Calcular total y descuento cada vez que cambian los productos
+    const subtotal = products.reduce((sum, product) => sum + product.total, 0);
+    const newDiscount = subtotal > 1000 ? subtotal * 0.1 : 0;
+    setDiscount(newDiscount);
+    setOrderTotal(subtotal - newDiscount);
+  }, [products]);
+
+  const handleSumPrice = (productId: number) => {
     setProducts(prevProducts => 
-      prevProducts.map(p => p.id === productId
-        ? {
-          ...p,
-          orderedQuantity: p.orderedQuantity + 1,
-          total: (p.price * (p.orderedQuantity + 1))
+      prevProducts.map(p => {
+        if (p.id === productId) {
+          const newQuantity = p.orderedQuantity + 1;
+          return {
+            ...p,
+            orderedQuantity: newQuantity,
+            total: p.price * newQuantity
+          };
         }
-        : p
-      )
-    )
-  }
+        return p;
+      })
+    );
+  };
 
-  const handleRestPrice = (productId) => {
-    setProducts(prevProducts => prevProducts.map(p =>
-    ))
-  }
+  const handleRestPrice = (productId: number) => {
+    setProducts(prevProducts => 
+      prevProducts.map(p => {
+        if (p.id === productId) {
+          const newQuantity = Math.max(0, p.orderedQuantity - 1);
+          return {
+            ...p,
+            orderedQuantity: newQuantity,
+            total: p.price * newQuantity
+          };
+        }
+        return p;
+      })
+    );
+  };
 
-  const handleDiscount = () => {
-
-  }
   return (
     <div>
       <header className={styles.header}>        
@@ -94,30 +136,40 @@ const Checkout = () => {
       <main>
         {loading ? 
           <LoadingIcon /> :          
-        <table className={styles.table}>
-          <thead>
-            <tr>
-              <th>Product ID</th>
-              <th>Product Name</th>
-              <th># Available</th>
-              <th>Price</th>
-              <th>Quantity</th>
-              <th>Total</th>
-              <th></th>
-              <th></th>
-            </tr>
-          </thead>
-          <tbody>
-          {/* Products should be rendered here */}
-          {
-             
-          }
-          </tbody>
-        </table>
+          <table className={styles.table}>
+            <thead>
+              <tr>
+                <th>Product ID</th>
+                <th>Product Name</th>
+                <th># Available</th>
+                <th>Price</th>
+                <th>Quantity</th>
+                <th>Total</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody>
+              {products.map(product => (
+                <Product
+                  key={product.id}
+                  id={product.id}
+                  name={product.name}
+                  availableCount={product.availableCount}
+                  price={product.price}
+                  orderedQuantity={product.orderedQuantity}
+                  total={product.total}
+                  handleAddProduct={() => handleSumPrice(product.id)}
+                  handleRestProduct={() => handleRestPrice(product.id)}
+                  canAdd={product.orderedQuantity < product.availableCount}
+                  canRemove={product.orderedQuantity > 0}
+                />
+              ))}
+            </tbody>
+          </table>
         }
         <h2>Order summary</h2>
-        <p>Discount: $ </p>
-        <p>Total: $ </p>       
+        {discount > 0 && <p>Discount: ${discount.toFixed(2)}</p>}
+        <p>Total: ${orderTotal.toFixed(2)}</p>       
       </main>
     </div>
   );
